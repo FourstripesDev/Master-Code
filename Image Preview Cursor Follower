@@ -1,0 +1,174 @@
+--Added this inside head tag--
+
+<style>
+.preview-follower__inner,
+.preview-follower__label{
+  transition: opacity 0.1s ease, transform 0.6s cubic-bezier(0.65, 0.1, 0, 1);
+}
+
+/* html:not(.wf-design-mode) */ .preview-follower__inner{
+  opacity: 0;
+  transform: scale(0);
+}
+
+/* html:not(.wf-design-mode) */ .preview-follower__label{
+  opacity: 0;
+  transform: translate(0px, 100%);
+}
+
+.preview-follower [data-follower-visual]{
+  display: block;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+}
+
+@media screen and (min-width: 992px){
+  .preview-item:last-of-type{
+    border-bottom: 1px solid rgba(0, 0, 0, 0.25);
+  }
+}
+
+@media (hover: hover) and (min-width: 992px){
+  body:has( [data-follower-collection]:hover) .preview-follower__inner{
+    opacity: 1;
+    transform: scale(1);	
+  }
+
+  body:has( [data-follower-collection]:hover) .preview-follower__label{
+    opacity: 1;
+    transform: translate(0px, 0%);
+  }
+  body:has( .preview-item:hover) .preview-item:not(:hover){
+  	opacity: 0.5;
+  }
+}
+
+</style>
+
+<style>
+
+/* Make the follower a true viewport-fixed layer, regardless of Lenis */
+[data-follower-cursor]{
+  position: fixed;     /* important */
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 9999;       /* above everything */
+  transform: translate(-50%, -50%); /* initial safety */
+}
+
+/* Optional: only show on devices that actually hover */
+@media (hover: none) and (pointer: coarse){
+  [data-follower-cursor]{ display: none; }
+}
+
+
+</style>
+
+
+--Added this before body tag--
+
+<script>
+function initPreviewFollower() {
+  const wrappers = document.querySelectorAll('[data-follower-wrap]');
+
+  wrappers.forEach(wrap => {
+    const collection    = wrap.querySelector('[data-follower-collection]');
+    const items         = wrap.querySelectorAll('[data-follower-item]');
+    const follower      = wrap.querySelector('[data-follower-cursor]');
+    const followerInner = wrap.querySelector('[data-follower-cursor-inner]');
+
+    if (!collection || !items.length || !follower || !followerInner) return;
+
+    // --- KEY FIX FOR LENIS ---
+    // Move the follower out of the Lenis-transformed scroller into <body>
+    if (follower.parentElement !== document.body) {
+      document.body.appendChild(follower);
+    }
+
+    let prevIndex   = null;
+    let firstEntry  = true;
+
+    const offset   = 100;     // % distance for visual slide in/out
+    const duration = 0.5;
+    const ease     = 'power2.inOut';
+
+    // Set transform anchor & ensure we start centered on the pointer
+    gsap.set(follower, { xPercent: -50, yPercent: -50 });
+
+    // Smooth followers using gsap.quickTo (keeps it silky)
+    const xTo = gsap.quickTo(follower, 'x', { duration: 0.6, ease: 'power3' });
+    const yTo = gsap.quickTo(follower, 'y', { duration: 0.6, ease: 'power3' });
+
+    // Use pointermove for mouse, pen, trackpad — consistent across browsers
+    const moveHandler = (e) => {
+      // clientX / clientY are viewport-relative (perfect for position:fixed)
+      xTo(e.clientX);
+      yTo(e.clientY);
+    };
+    window.addEventListener('pointermove', moveHandler, { passive: true });
+
+    // Enter/leave logic (unchanged from your version)
+    items.forEach((item, index) => {
+      item.addEventListener('mouseenter', () => {
+        const forward = prevIndex === null || index > prevIndex;
+        prevIndex = index;
+
+        // Animate out existing visuals
+        follower.querySelectorAll('[data-follower-visual]').forEach(el => {
+          gsap.killTweensOf(el);
+          gsap.to(el, {
+            yPercent: forward ? -offset : offset,
+            duration,
+            ease,
+            overwrite: 'auto',
+            onComplete: () => el.remove()
+          });
+        });
+
+        // Clone & insert new visual
+        const visual = item.querySelector('[data-follower-visual]');
+        if (!visual) return;
+        const clone = visual.cloneNode(true);
+        followerInner.appendChild(clone);
+
+        // Animate in unless it's the first entry
+        if (!firstEntry) {
+          gsap.fromTo(clone,
+            { yPercent: forward ? offset : -offset },
+            { yPercent: 0, duration, ease, overwrite: 'auto' }
+          );
+        } else {
+          firstEntry = false;
+        }
+      });
+
+      item.addEventListener('mouseleave', () => {
+        const el = follower.querySelector('[data-follower-visual]');
+        if (!el) return;
+        gsap.killTweensOf(el);
+        gsap.to(el, {
+          yPercent: -offset,
+          duration,
+          ease,
+          overwrite: 'auto',
+          onComplete: () => el.remove()
+        });
+      });
+    });
+
+    // Clear visuals when leaving the collection
+    collection.addEventListener('mouseleave', () => {
+      follower.querySelectorAll('[data-follower-visual]').forEach(el => {
+        gsap.killTweensOf(el);
+        gsap.delayedCall(duration, () => el.remove());
+      });
+      firstEntry = true;
+      prevIndex  = null;
+    });
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initPreviewFollower);
+</script>
